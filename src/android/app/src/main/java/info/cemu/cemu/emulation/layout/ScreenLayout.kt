@@ -1,6 +1,8 @@
 package info.cemu.cemu.emulation.layout
 
 import android.content.Context
+import info.cemu.cemu.common.settings.InputOverlayRect
+import info.cemu.cemu.common.settings.OverlayInputConfig
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import kotlinx.serialization.Serializable
@@ -180,18 +182,18 @@ fun fit16x9(areaW: Int, areaH: Int, box: NormRect): NormRect {
 }
 
 /** Pixel rectangles (in the emulation area) of the controls a skin draws, for the touch overlay. */
-fun skinButtonRects(info: SkinInfo, areaW: Int, areaH: Int): Map<info.cemu.cemu.common.settings.OverlayInputConfig, info.cemu.cemu.common.settings.InputOverlayRect> {
+fun skinButtonRects(info: SkinInfo, areaW: Int, areaH: Int): Map<OverlayInputConfig, InputOverlayRect> {
     val area = fitRect(info.width.toFloat(), info.height.toFloat(), areaW.toFloat(), areaH.toFloat())
     val sx = area.width * areaW / info.width
     val sy = area.height * areaH / info.height
     val ox = area.left * areaW
     val oy = area.top * areaH
     return info.buttons.mapNotNull { (name, r) ->
-        val config = runCatching { info.cemu.cemu.common.settings.OverlayInputConfig.valueOf(name) }.getOrNull()
+        val config = runCatching { OverlayInputConfig.valueOf(name) }.getOrNull()
             ?: return@mapNotNull null
         val left = (ox + r[0] * sx).toInt()
         val top = (oy + r[1] * sy).toInt()
-        config to info.cemu.cemu.common.settings.InputOverlayRect(
+        config to InputOverlayRect(
             left, top, (left + r[2] * sx).toInt(), (top + r[3] * sy).toInt()
         )
     }.toMap()
