@@ -117,6 +117,17 @@ class EmulationActivity : AppCompatActivity() {
 
         SmoothPlay.apply(this)
 
+        // The touch controls drive emulated controller 1; with it switched off they do nothing.
+        // Make it a Wii U GamePad if nothing is set up yet.
+        runCatching {
+            if (info.cemu.cemu.nativeinterface.NativeInput.isControllerDisabled(0)) {
+                info.cemu.cemu.nativeinterface.NativeInput.setControllerType(
+                    0, info.cemu.cemu.nativeinterface.NativeInput.EmulatedControllerType.VPAD
+                )
+                info.cemu.cemu.nativeinterface.NativeInput.saveInputs()
+            }
+        }
+
         inputManager = InputDelegateManager(this)
 
         setupHotkeys()
