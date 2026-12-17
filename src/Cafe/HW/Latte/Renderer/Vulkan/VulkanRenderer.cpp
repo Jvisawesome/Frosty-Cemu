@@ -1,3 +1,4 @@
+#include "Common/android/FrostyPerfHint.h"
 #include "Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.h"
 #include "Cafe/HW/Latte/Renderer/Vulkan/VulkanAPI.h"
 #include "Cafe/HW/Latte/Renderer/Vulkan/LatteTextureVk.h"
@@ -3178,6 +3179,8 @@ void VulkanBenchmarkPrintResults();
 
 void VulkanRenderer::SwapBuffers(bool swapTV, bool swapDRC)
 {
+	if (swapTV)
+		FROSTY_PERF_FRAME_DONE();
 	SubmitCommandBuffer();
 
 	if (swapTV && IsSwapchainInfoValid(true))

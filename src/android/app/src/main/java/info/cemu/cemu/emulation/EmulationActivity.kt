@@ -115,6 +115,8 @@ class EmulationActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        SmoothPlay.apply(this)
+
         inputManager = InputDelegateManager(this)
 
         setupHotkeys()

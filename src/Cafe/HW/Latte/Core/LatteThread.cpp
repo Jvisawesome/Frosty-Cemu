@@ -1,3 +1,4 @@
+#include "Common/android/FrostyPerfHint.h"
 #include "Cafe/HW/Latte/ISA/RegDefines.h"
 #include "Cafe/OS/libs/gx2/GX2.h" // todo - remove dependency
 #include "Cafe/HW/Latte/Core/Latte.h"
@@ -115,6 +116,7 @@ void LatteThread_HandleOSScreen()
 int Latte_ThreadEntry()
 {
 	SetThreadName("LatteThread");
+	FROSTY_PERF_REGISTER_THREAD();
 	sint32 w,h;
 	WindowSystem::GetWindowPhysSize(w,h);
 
