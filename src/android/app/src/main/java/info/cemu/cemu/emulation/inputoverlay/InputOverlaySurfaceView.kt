@@ -10,6 +10,7 @@ import android.view.MotionEvent
 import android.view.View
 import androidx.compose.ui.geometry.Offset
 import info.cemu.cemu.emulation.layout.SkinStickState
+import info.cemu.cemu.emulation.layout.ScreenTouchRouter
 import android.view.View.OnTouchListener
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -96,6 +97,7 @@ class InputOverlaySurfaceView(context: Context) : View(context), OnTouchListener
         }
 
         visibility = if (isVisible) VISIBLE else GONE
+        ScreenTouchRouter.overlayHandlesScreens = isVisible
 
         invalidate()
     }
@@ -311,7 +313,7 @@ class InputOverlaySurfaceView(context: Context) : View(context), OnTouchListener
     }
 
     private fun getBoundingRectangleForInput(input: OverlayInput): Rect {
-        val rect = settings.inputOverlayRectMap[input.toConfig()]
+        val rect = rectOverrides[input.toConfig()] ?: settings.inputOverlayRectMap[input.toConfig()]
 
         if (rect != null) {
             return Rect(
@@ -436,6 +438,15 @@ class InputOverlaySurfaceView(context: Context) : View(context), OnTouchListener
         }
         applySkinControls()
     }
+
+    /** Positions forced by the current skin, so its touch areas sit on the drawn controls. */
+    var rectOverrides: Map<OverlayInputConfig, InputOverlayRect> = emptyMap()
+        set(value) {
+            if (field == value) return
+            field = value
+            if (width > 0 && height > 0) setInputs()
+            invalidate()
+        }
 
     /** Names (OverlayInputConfig) of the controls the current skin picture draws itself. */
     var skinControls: Set<String> = emptySet()
@@ -568,6 +579,11 @@ class InputOverlaySurfaceView(context: Context) : View(context), OnTouchListener
                         touchEventProcessed = true
                     }
                 }
+                // Touches that miss every control go to the TV / GamePad screen under them,
+                // since this view covers the screens.
+                if (ScreenTouchRouter.onTouch(event, touchEventProcessed)) {
+                    touchEventProcessed = true
+                }
             }
 
             InputMode.EDIT_POSITION -> touchEventProcessed = onEditPosition(event)
@@ -593,6 +609,7 @@ fun InputOverlaySurface(
     inputMode: InputOverlaySurfaceView.InputMode,
     onEditFinished: (Map<OverlayInputConfig, InputOverlayRect>) -> Unit,
     skinControls: Set<String> = emptySet(),
+    rectOverrides: Map<OverlayInputConfig, InputOverlayRect> = emptyMap(),
 ) {
     AndroidView(
         modifier = Modifier.fillMaxSize(),
@@ -603,6 +620,7 @@ fun InputOverlaySurface(
                 applySettings(inputOverlaySettings)
                 onEditFinishedListener = onEditFinished
                 this.skinControls = skinControls
+                this.rectOverrides = rectOverrides
             }
         },
         update = { view ->
@@ -611,6 +629,7 @@ fun InputOverlaySurface(
             view.applySettings(inputOverlaySettings)
             view.onEditFinishedListener = onEditFinished
             view.skinControls = skinControls
+            view.rectOverrides = rectOverrides
         }
     )
 }

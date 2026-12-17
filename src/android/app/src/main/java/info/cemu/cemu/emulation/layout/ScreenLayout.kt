@@ -11,6 +11,10 @@ import java.io.File
 import kotlin.math.max
 import kotlin.math.min
 
+fun NormRect.toPixels(areaW: Int, areaH: Int) = android.graphics.Rect(
+    (left * areaW).toInt(), (top * areaH).toInt(), (right * areaW).toInt(), (bottom * areaH).toInt()
+)
+
 /** A rectangle in fractions of the emulation area (0..1 on both axes). */
 @Serializable
 data class NormRect(val left: Float, val top: Float, val right: Float, val bottom: Float) {
@@ -65,6 +69,8 @@ data class SkinInfo(
     val pad: List<Int>,
     /** Stick caps drawn live over the picture (see SkinSticks). */
     val sticks: List<SkinStick> = emptyList(),
+    /** Picture of one stick cap (asset name), drawn at each stick and moved live. */
+    val stickImage: String? = null,
     /** Touch controls lined up with the picture: OverlayInputConfig name to [x, y, w, h]. */
     val buttons: Map<String, List<Int>> = emptyMap(),
 )
@@ -109,6 +115,11 @@ object Skins {
         }.getOrNull()
     }
 
+    fun loadStickBitmap(context: Context, info: SkinInfo): Bitmap? {
+        val name = info.stickImage ?: return null
+        return runCatching { context.assets.open("skins/$name").use { BitmapFactory.decodeStream(it) } }.getOrNull()
+    }
+
     /** Copies a picked picture into app storage so it survives the original being moved. */
     fun importPicture(context: Context, uri: android.net.Uri, key: String): String? = runCatching {
         val dir = File(context.filesDir, "skins").apply { mkdirs() }
@@ -145,8 +156,8 @@ fun layoutForSkin(info: SkinInfo, areaW: Int, areaH: Int, skin: String): ScreenL
 /** The layout used before the person has edited anything for this area size. */
 fun defaultLayout(context: Context, areaW: Int, areaH: Int): ScreenLayoutConfig {
     val aspect = areaW.toFloat() / max(areaH, 1)
-    // Near-square areas (an unfolded Fold) get the 3DS-style skin: TV on top, GamePad below.
-    if (aspect < 1.45f) {
+    // Portrait areas (an unfolded Fold held upright) get the 3DS-style skin: TV on top, GamePad below.
+    if (aspect < 0.95f) {
         Skins.info(context, DEFAULT_SKIN)?.let { return layoutForSkin(it, areaW, areaH, DEFAULT_SKIN) }
         return stackedLayout(areaW, areaH)
     }

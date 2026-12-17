@@ -10,6 +10,10 @@ class CanvasOnTouchListener(val isTV: Boolean) : View.OnTouchListener {
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouch(v: View, event: MotionEvent): Boolean {
+        // While the touch-control layer is shown it forwards screen touches itself.
+        if (info.cemu.cemu.emulation.layout.ScreenTouchRouter.overlayHandlesScreens) {
+            return false
+        }
         val pointerIndex = event.actionIndex
         val pointerId = event.getPointerId(pointerIndex)
         if (currentPointerId != -1 && pointerId != currentPointerId) {

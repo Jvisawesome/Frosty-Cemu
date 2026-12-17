@@ -83,6 +83,11 @@ import info.cemu.cemu.emulation.layout.SkinBackground
 import info.cemu.cemu.emulation.layout.Skins
 import info.cemu.cemu.emulation.layout.defaultLayout
 import info.cemu.cemu.emulation.layout.SkinSticks
+import info.cemu.cemu.emulation.layout.ScreenTouchRouter
+import info.cemu.cemu.emulation.layout.toPixels
+import info.cemu.cemu.common.settings.InputOverlayRect
+import info.cemu.cemu.common.settings.OverlayInputConfig
+import androidx.compose.runtime.SideEffect
 import info.cemu.cemu.emulation.layout.fitRect
 import info.cemu.cemu.emulation.layout.skinButtonRects
 import info.cemu.cemu.emulation.layout.layoutForSkin
@@ -109,6 +114,7 @@ fun EmulationScreen(
     var showEmulatedUSBDevices by remember { mutableStateOf(false) }
     var isEditingLayout by remember { mutableStateOf(false) }
     var skinControls by remember { mutableStateOf(emptySet<String>()) }
+    var skinRects by remember { mutableStateOf(emptyMap<OverlayInputConfig, InputOverlayRect>()) }
     val screenLayoutSettings by viewModel.screenLayoutSettings.collectAsState()
 
     val emulationError by viewModel.emulationError.collectAsState()
@@ -213,15 +219,20 @@ fun EmulationScreen(
                 snackbarHostState.showMessage(scope, tr("Screen layout saved"))
             },
             onEditCancelled = { isEditingLayout = false },
-            onSkinControlsChanged = { skinControls = it },
+            onSkinChanged = { controls, rects ->
+                skinControls = controls
+                skinRects = rects
+            },
         )
 
         InputOverlaySurface(
-            isVisible = isInputOverlayVisible && !isEditingLayout,
+            // A built-in skin's controls are drawn on the skin, so its touch layer stays on.
+            isVisible = (isInputOverlayVisible || skinControls.isNotEmpty()) && !isEditingLayout,
             inputOverlaySettings = inputOverlaySettings,
             inputMode = inputOverlayInputMode,
             onEditFinished = { viewModel.saveInputOverlayRectangles(it) },
             skinControls = skinControls,
+            rectOverrides = skinRects,
         )
 
         if (inputOverlayInputMode != DEFAULT) {
@@ -437,7 +448,7 @@ private fun EmulationArea(
     viewModel: EmulationViewModel,
     onEditFinished: () -> Unit,
     onEditCancelled: () -> Unit,
-    onSkinControlsChanged: (Set<String>) -> Unit,
+    onSkinChanged: (Set<String>, Map<OverlayInputConfig, InputOverlayRect>) -> Unit,
 ) {
     if (layoutSettings == null) {
         return
@@ -468,10 +479,23 @@ private fun EmulationArea(
 
         // Built-in skins draw their own controls; the stick caps follow the sticks live.
         val skinInfo = remember(layout.skin) { Skins.info(context, layout.skin) }
-        LaunchedEffect(skinInfo) { onSkinControlsChanged(skinInfo?.buttons?.keys ?: emptySet()) }
+        LaunchedEffect(skinInfo, areaW, areaH) {
+            onSkinChanged(
+                skinInfo?.buttons?.keys ?: emptySet(),
+                skinInfo?.let { skinButtonRects(it, areaW, areaH) } ?: emptyMap(),
+            )
+        }
         if (skinInfo != null) {
             val skinArea = fitRect(skinInfo.width.toFloat(), skinInfo.height.toFloat(), areaW.toFloat(), areaH.toFloat())
-            SkinSticks(skinInfo, skinArea, areaW, areaH)
+            val stickBitmap by produceState<Bitmap?>(null, skinInfo) {
+                value = withContext(Dispatchers.IO) { Skins.loadStickBitmap(context, skinInfo) }
+            }
+            SkinSticks(skinInfo, skinArea, areaW, areaH, stickBitmap)
+        }
+        // Screen positions in pixels, for routing touches through the control layer.
+        SideEffect {
+            ScreenTouchRouter.tvRect = layout.tv.toPixels(areaW, areaH)
+            ScreenTouchRouter.padRect = if (isPadVisible) layout.pad.toPixels(areaW, areaH) else null
         }
 
         PlacedBox(layout.tv, areaW, areaH) { m ->
@@ -521,8 +545,6 @@ private fun EmulationArea(
                 onReset = { draft = defaultLayout(context, areaW, areaH) },
                 onDone = {
                     viewModel.saveScreenLayout(key, layout)
-                    // Line the touch controls up with the controls drawn on a built-in skin.
-                    skinInfo?.let { viewModel.applySkinButtons(skinButtonRects(it, areaW, areaH)) }
                     onEditFinished()
                 },
                 onCancel = onEditCancelled,

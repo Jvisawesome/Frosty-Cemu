@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import kotlin.math.abs
@@ -49,10 +50,11 @@ data class SkinStick(val side: String, val x: Int, val y: Int, val radius: Int, 
  * current stick positions. [area] is where the skin picture is drawn (area fractions).
  */
 @Composable
-fun SkinSticks(info: SkinInfo, area: NormRect, areaW: Int, areaH: Int) {
+fun SkinSticks(info: SkinInfo, area: NormRect, areaW: Int, areaH: Int, capBitmap: android.graphics.Bitmap? = null) {
     if (info.sticks.isEmpty()) return
     val left = SkinStickState.left
     val right = SkinStickState.right
+    val cap = androidx.compose.runtime.remember(capBitmap) { capBitmap?.asImageBitmap() }
     Canvas(Modifier.fillMaxSize()) {
         val sx = area.width * areaW / info.width
         val sy = area.height * areaH / info.height
@@ -63,7 +65,17 @@ fun SkinSticks(info: SkinInfo, area: NormRect, areaW: Int, areaH: Int) {
             val n = sqrt(v.x * v.x + v.y * v.y)
             if (n > 1f) v = Offset(v.x / n, v.y / n)
             val c = Offset(ox + (stick.x + v.x * stick.travel) * sx, oy + (stick.y + v.y * stick.travel) * sy)
-            drawStickCap(c, stick.radius * sx)
+            val r = stick.radius * sx
+            if (cap != null) {
+                drawImage(
+                    cap,
+                    dstOffset = androidx.compose.ui.unit.IntOffset((c.x - r).toInt(), (c.y - r).toInt()),
+                    dstSize = androidx.compose.ui.unit.IntSize((2 * r).toInt(), (2 * r).toInt()),
+                    filterQuality = androidx.compose.ui.graphics.FilterQuality.High,
+                )
+            } else {
+                drawStickCap(c, r)
+            }
         }
     }
 }
