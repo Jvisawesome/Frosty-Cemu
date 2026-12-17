@@ -27,6 +27,8 @@ object InputHandler {
             return false
         }
 
+        info.cemu.cemu.emulation.layout.SkinStickState.onControllerMotion(event)
+
         val device = event.device
         val actionPointerIndex = event.actionIndex
         for (motionRange in device.motionRanges) {

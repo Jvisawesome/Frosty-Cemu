@@ -7,8 +7,9 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.util.DisplayMetrics
 import android.view.MotionEvent
-import android.view.SurfaceView
 import android.view.View
+import androidx.compose.ui.geometry.Offset
+import info.cemu.cemu.emulation.layout.SkinStickState
 import android.view.View.OnTouchListener
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -36,7 +37,8 @@ import info.cemu.cemu.nativeinterface.NativeInput.onOverlayAxis
 import info.cemu.cemu.nativeinterface.NativeInput.onOverlayButton
 import kotlin.math.roundToInt
 
-class InputOverlaySurfaceView(context: Context) : SurfaceView(context), OnTouchListener {
+// Frosty Cemu: a plain View (not a SurfaceView), so it doesn't cut a hole through the skin picture.
+class InputOverlaySurfaceView(context: Context) : View(context), OnTouchListener {
     enum class InputMode {
         DEFAULT, EDIT_POSITION, EDIT_SIZE,
     }
@@ -301,6 +303,8 @@ class InputOverlaySurfaceView(context: Context) : SurfaceView(context), OnTouchL
     }
 
     private fun onJoystickStateChange(joystick: OverlayInput, x: Float, y: Float) {
+        if (joystick == OverlayJoystick.LEFT) SkinStickState.touchLeft = Offset(x, y)
+        else if (joystick == OverlayJoystick.RIGHT) SkinStickState.touchRight = Offset(x, y)
         val (up, down) = if (y < 0) Pair(-y, 0f) else Pair(0f, y)
         val (left, right) = if (x < 0) Pair(-x, 0f) else Pair(0f, x)
         onJoystickChange(joystick, up, down, left, right)
@@ -429,6 +433,24 @@ class InputOverlaySurfaceView(context: Context) : SurfaceView(context), OnTouchL
             }
 
             removeAll { (overlayInput, _) -> !isInputVisible(overlayInput) }
+        }
+        applySkinControls()
+    }
+
+    /** Names (OverlayInputConfig) of the controls the current skin picture draws itself. */
+    var skinControls: Set<String> = emptySet()
+        set(value) {
+            if (field == value) return
+            field = value
+            applySkinControls()
+            invalidate()
+        }
+
+    private fun applySkinControls() {
+        for ((overlayInput, input) in inputs) {
+            val name = overlayInput.toConfig().name
+            input.hiddenBySkin = name in skinControls
+            if (input is Joystick) input.fixedCenter = name in skinControls
         }
     }
 
@@ -570,6 +592,7 @@ fun InputOverlaySurface(
     inputOverlaySettings: InputOverlaySettings,
     inputMode: InputOverlaySurfaceView.InputMode,
     onEditFinished: (Map<OverlayInputConfig, InputOverlayRect>) -> Unit,
+    skinControls: Set<String> = emptySet(),
 ) {
     AndroidView(
         modifier = Modifier.fillMaxSize(),
@@ -579,6 +602,7 @@ fun InputOverlaySurface(
                 setInputMode(inputMode)
                 applySettings(inputOverlaySettings)
                 onEditFinishedListener = onEditFinished
+                this.skinControls = skinControls
             }
         },
         update = { view ->
@@ -586,6 +610,7 @@ fun InputOverlaySurface(
             view.setInputMode(inputMode)
             view.applySettings(inputOverlaySettings)
             view.onEditFinishedListener = onEditFinished
+            view.skinControls = skinControls
         }
     )
 }

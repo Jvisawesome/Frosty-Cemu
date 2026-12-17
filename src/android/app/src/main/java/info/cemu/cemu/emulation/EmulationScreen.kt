@@ -56,7 +56,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.viewmodel.MutableCreationExtras
 import androidx.lifecycle.viewmodel.compose.viewModel
 import info.cemu.cemu.R
-import info.cemu.cemu.common.settings.GamePadPosition
 import info.cemu.cemu.common.settings.HotkeyAction
 import info.cemu.cemu.common.ui.extensions.showMessage
 import info.cemu.cemu.common.ui.localization.tr
@@ -69,6 +68,27 @@ import info.cemu.cemu.emulation.inputoverlay.InputOverlaySurfaceView.InputMode.E
 import info.cemu.cemu.emulation.inputoverlay.InputOverlaySurfaceView.InputMode.EDIT_SIZE
 import info.cemu.cemu.nativeinterface.NativeEmulation
 import kotlinx.coroutines.launch
+import android.graphics.Bitmap
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.platform.LocalContext
+import info.cemu.cemu.emulation.layout.DEFAULT_SKIN
+import info.cemu.cemu.emulation.layout.LayoutEditorOverlay
+import info.cemu.cemu.emulation.layout.PlacedBox
+import info.cemu.cemu.emulation.layout.ScreenLayoutConfig
+import info.cemu.cemu.emulation.layout.ScreenLayoutSettings
+import info.cemu.cemu.emulation.layout.SkinBackground
+import info.cemu.cemu.emulation.layout.Skins
+import info.cemu.cemu.emulation.layout.defaultLayout
+import info.cemu.cemu.emulation.layout.SkinSticks
+import info.cemu.cemu.emulation.layout.fitRect
+import info.cemu.cemu.emulation.layout.skinButtonRects
+import info.cemu.cemu.emulation.layout.layoutForSkin
+import info.cemu.cemu.emulation.layout.layoutKey
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun EmulationScreen(
@@ -87,11 +107,13 @@ fun EmulationScreen(
     var showQuitConfirmationDialog by remember { mutableStateOf(false) }
     var inputOverlayInputMode by rememberSaveable { mutableStateOf(DEFAULT) }
     var showEmulatedUSBDevices by remember { mutableStateOf(false) }
+    var isEditingLayout by remember { mutableStateOf(false) }
+    var skinControls by remember { mutableStateOf(emptySet<String>()) }
+    val screenLayoutSettings by viewModel.screenLayoutSettings.collectAsState()
 
     val emulationError by viewModel.emulationError.collectAsState()
     val isEmulationInitialized by viewModel.isEmulationInitialized.collectAsState()
     val sideMenuState by viewModel.sideMenuState.collectAsState()
-    val gamePadPosition by viewModel.gamePadPosition.collectAsState()
     val isInputOverlayVisible by viewModel.isInputOverlayVisible.collectAsState()
     val inputOverlaySettings by viewModel.inputOverlaySettings.collectAsState()
 
@@ -172,24 +194,34 @@ fun EmulationScreen(
                             showEmulatedUSBDevices = true
                             closeDrawer()
                         },
+                        onEditScreenLayout = {
+                            inputOverlayInputMode = DEFAULT
+                            isEditingLayout = true
+                            closeDrawer()
+                        },
                     )
                 }
             }
         },
     ) {
-        EmulationSurfaces(
-            sideMenuState = sideMenuState,
-            gamePadPosition = gamePadPosition,
-            mainHolderCallback = viewModel.mainHolderCallback,
-            padHolderCallback = viewModel.padHolderCallback,
-            onInitializeEmulation = viewModel::initializeEmulation,
+        EmulationArea(
+            layoutSettings = screenLayoutSettings,
+            isEditing = isEditingLayout,
+            viewModel = viewModel,
+            onEditFinished = {
+                isEditingLayout = false
+                snackbarHostState.showMessage(scope, tr("Screen layout saved"))
+            },
+            onEditCancelled = { isEditingLayout = false },
+            onSkinControlsChanged = { skinControls = it },
         )
 
         InputOverlaySurface(
-            isVisible = isInputOverlayVisible,
+            isVisible = isInputOverlayVisible && !isEditingLayout,
             inputOverlaySettings = inputOverlaySettings,
             inputMode = inputOverlayInputMode,
             onEditFinished = { viewModel.saveInputOverlayRectangles(it) },
+            skinControls = skinControls,
         )
 
         if (inputOverlayInputMode != DEFAULT) {
@@ -287,6 +319,7 @@ private fun EmulationSideMenuContent(
     sideMenuState: SideMenuState,
     updateState: (SideMenuState) -> Unit,
     onShowEmulatedUSBDevices: () -> Unit,
+    onEditScreenLayout: () -> Unit,
     onEditInputOverlay: () -> Unit,
     onResetInputOverlay: () -> Unit,
     onQuit: () -> Unit,
@@ -307,6 +340,11 @@ private fun EmulationSideMenuContent(
         label = tr("Show PAD"),
         checked = sideMenuState.isPadVisible,
         onCheckedChange = { updateState(sideMenuState.copy(isPadVisible = it)) },
+    )
+
+    TextButtonItem(
+        label = tr("Screen layout & skin"),
+        onClick = onEditScreenLayout,
     )
 
     TextButtonItem(
@@ -388,73 +426,104 @@ private fun TextButtonItem(
     )
 }
 
+/**
+ * Frosty Cemu: the TV and GamePad surfaces placed freely over a skin picture.
+ * While [isEditing] the layout editor is shown on top and changes apply live.
+ */
 @Composable
-private fun EmulationSurfaces(
-    sideMenuState: SideMenuState,
-    gamePadPosition: GamePadPosition?,
-    mainHolderCallback: SurfaceHolder.Callback,
-    padHolderCallback: SurfaceHolder.Callback,
-    onInitializeEmulation: () -> Unit
+private fun EmulationArea(
+    layoutSettings: ScreenLayoutSettings?,
+    isEditing: Boolean,
+    viewModel: EmulationViewModel,
+    onEditFinished: () -> Unit,
+    onEditCancelled: () -> Unit,
+    onSkinControlsChanged: (Set<String>) -> Unit,
 ) {
-    if (gamePadPosition == null) {
+    if (layoutSettings == null) {
         return
     }
-
-    val isVertical = gamePadPosition.isVertical()
-    val appearsAfterTV = gamePadPosition.appearsAfterTV()
+    val context = LocalContext.current
+    val sideMenuState by viewModel.sideMenuState.collectAsState()
     val isPadVisible = sideMenuState.isPadVisible
 
-    @Composable
-    fun MainSurface(modifier: Modifier) {
-        EmulationSurface(
-            modifier = modifier,
-            isTV = true,
-            holderCallback = mainHolderCallback,
-            afterInit = { onInitializeEmulation() },
-        )
-    }
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val areaW = constraints.maxWidth
+        val areaH = constraints.maxHeight
+        if (areaW <= 0 || areaH <= 0) return@BoxWithConstraints
+        val key = layoutKey(areaW, areaH)
+        val fallback = remember(key) { defaultLayout(context, areaW, areaH) }
+        val saved = layoutSettings.layouts[key] ?: fallback
 
-    @Composable
-    fun PadSurface(modifier: Modifier) {
-        if (isPadVisible) {
+        // The editor works on a copy; Cancel throws it away.
+        var draft by remember(key, isEditing) { mutableStateOf<ScreenLayoutConfig?>(null) }
+        val layout = if (isEditing) draft ?: saved else saved
+
+        val skinBitmap by produceState<Bitmap?>(null, layout.skin, areaW, areaH) {
+            value = withContext(Dispatchers.IO) { Skins.loadBitmap(context, layout.skin, areaW, areaH) }
+        }
+        SkinBackground(skinBitmap, areaW, areaH)
+
+        // Built-in skins draw their own controls; the stick caps follow the sticks live.
+        val skinInfo = remember(layout.skin) { Skins.info(context, layout.skin) }
+        LaunchedEffect(skinInfo) { onSkinControlsChanged(skinInfo?.buttons?.keys ?: emptySet()) }
+        if (skinInfo != null) {
+            val skinArea = fitRect(skinInfo.width.toFloat(), skinInfo.height.toFloat(), areaW.toFloat(), areaH.toFloat())
+            SkinSticks(skinInfo, skinArea, areaW, areaH)
+        }
+
+        PlacedBox(layout.tv, areaW, areaH) { m ->
             EmulationSurface(
-                modifier = modifier,
-                isTV = false,
-                holderCallback = padHolderCallback,
+                modifier = m,
+                isTV = true,
+                holderCallback = viewModel.mainHolderCallback,
+                afterInit = { viewModel.initializeEmulation() },
             )
         }
-    }
-
-    @Composable
-    fun SurfacesInOrder(itemModifier: Modifier) {
-        if (appearsAfterTV) {
-            MainSurface(itemModifier)
-            PadSurface(itemModifier)
-        } else {
-            PadSurface(itemModifier)
-            MainSurface(itemModifier)
-        }
-    }
-
-    LinearLayout(isVertical) { itemModifier ->
-        SurfacesInOrder(itemModifier)
-    }
-}
-
-@Composable
-private fun LinearLayout(
-    isVertical: Boolean,
-    content: @Composable (Modifier) -> Unit,
-) {
-    if (isVertical) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            content(Modifier.weight(1f))
-        }
-    } else {
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            Row(modifier = Modifier.fillMaxSize()) {
-                content(Modifier.weight(1f))
+        if (isPadVisible) {
+            PlacedBox(layout.pad, areaW, areaH) { m ->
+                EmulationSurface(
+                    modifier = m,
+                    isTV = false,
+                    holderCallback = viewModel.padHolderCallback,
+                )
             }
+        }
+
+        if (isEditing) {
+            val scope = rememberCoroutineScope()
+            val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+                if (uri != null) {
+                    scope.launch {
+                        val path = withContext(Dispatchers.IO) { Skins.importPicture(context, uri, key) }
+                        if (path != null) draft = (draft ?: saved).copy(skin = path)
+                    }
+                }
+            }
+            LayoutEditorOverlay(
+                areaW = areaW,
+                areaH = areaH,
+                layout = layout,
+                isPadVisible = isPadVisible,
+                isAspectLocked = layoutSettings.isAspectLocked,
+                onLayoutChange = { draft = it },
+                onPadVisibleChange = { viewModel.setPadVisible(it) },
+                onAspectLockedChange = { viewModel.setAspectLocked(it) },
+                onUseBuiltinSkin = {
+                    val info = Skins.info(context, DEFAULT_SKIN)
+                    draft = if (info != null) layoutForSkin(info, areaW, areaH, DEFAULT_SKIN)
+                    else layout.copy(skin = DEFAULT_SKIN)
+                },
+                onPickPicture = { picker.launch("image/*") },
+                onRemovePicture = { draft = layout.copy(skin = null) },
+                onReset = { draft = defaultLayout(context, areaW, areaH) },
+                onDone = {
+                    viewModel.saveScreenLayout(key, layout)
+                    // Line the touch controls up with the controls drawn on a built-in skin.
+                    skinInfo?.let { viewModel.applySkinButtons(skinButtonRects(it, areaW, areaH)) }
+                    onEditFinished()
+                },
+                onCancel = onEditCancelled,
+            )
         }
     }
 }

@@ -26,6 +26,9 @@ class Joystick(
     private var innerCenterX: Float = 0f
     private var innerCenterY: Float = 0f
 
+    /** With a skin the stick stays where the skin draws it instead of following the finger down. */
+    var fixedCenter = false
+
     init {
         configure()
     }
@@ -58,10 +61,20 @@ class Joystick(
                 val x = event.getX(pointerIndex)
                 val y = event.getY(pointerIndex)
                 if (isInside(x, y)) {
-                    centerX = x
-                    centerY = y
+                    if (!fixedCenter) {
+                        centerX = x
+                        centerY = y
+                    }
                     currentPointerId = event.getPointerId(pointerIndex)
-                    updateState(true, 0.0f, 0.0f)
+                    if (fixedCenter) {
+                        var nx = (x - centerX) / radius
+                        var ny = (y - centerY) / radius
+                        val norm = sqrt(nx * nx + ny * ny)
+                        if (norm > 1.0f) { nx /= norm; ny /= norm }
+                        updateState(true, nx, ny)
+                    } else {
+                        updateState(true, 0.0f, 0.0f)
+                    }
                     return true
                 }
             }

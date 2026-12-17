@@ -22,6 +22,8 @@ import info.cemu.cemu.common.settings.OverlayInputConfig
 import info.cemu.cemu.nativeinterface.NativeEmulation
 import info.cemu.cemu.nativeinterface.NativeEmulation.PrepareTitleResult
 import info.cemu.cemu.nativeinterface.NativeException
+import info.cemu.cemu.emulation.layout.ScreenLayoutConfig
+import info.cemu.cemu.emulation.layout.ScreenLayoutSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -90,7 +92,12 @@ class EmulationViewModel(
     init {
         viewModelScope.launch {
             val settings = dataStore.data.first()
-            _sideMenuState.update { it.copy(isInputOverlayVisible = settings.inputOverlaySettings.isOverlayEnabled) }
+            _sideMenuState.update {
+                it.copy(
+                    isInputOverlayVisible = settings.inputOverlaySettings.isOverlayEnabled,
+                    isPadVisible = settings.screenLayoutSettings.isPadVisible,
+                )
+            }
         }
     }
 
@@ -123,7 +130,46 @@ class EmulationViewModel(
     }
 
     fun updateSideMenuState(sideMenuState: SideMenuState) {
+        val padChanged = _sideMenuState.value.isPadVisible != sideMenuState.isPadVisible
         _sideMenuState.value = sideMenuState
+        if (padChanged) setPadVisible(sideMenuState.isPadVisible)
+    }
+
+    // Frosty Cemu: free screen layout and skins.
+    val screenLayoutSettings = dataStore.data.map { it.screenLayoutSettings }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    private fun updateLayoutSettings(change: (ScreenLayoutSettings) -> ScreenLayoutSettings) {
+        viewModelScope.launch {
+            dataStore.updateData { it.copy(screenLayoutSettings = change(it.screenLayoutSettings)) }
+        }
+    }
+
+    fun saveScreenLayout(key: String, layout: ScreenLayoutConfig) =
+        updateLayoutSettings { it.copy(layouts = it.layouts + (key to layout)) }
+
+    fun setPadVisible(visible: Boolean) {
+        _sideMenuState.update { it.copy(isPadVisible = visible) }
+        updateLayoutSettings { it.copy(isPadVisible = visible) }
+    }
+
+    fun setAspectLocked(locked: Boolean) = updateLayoutSettings { it.copy(isAspectLocked = locked) }
+
+    /** Moves the touch controls onto a skin's drawn controls and turns the touch controls on. */
+    fun applySkinButtons(rects: Map<OverlayInputConfig, InputOverlayRect>) {
+        if (rects.isEmpty()) return
+        _sideMenuState.update { it.copy(isInputOverlayVisible = true) }
+        viewModelScope.launch {
+            dataStore.updateData {
+                val overlay = it.inputOverlaySettings
+                it.copy(
+                    inputOverlaySettings = overlay.copy(
+                        isOverlayEnabled = true,
+                        inputOverlayRectMap = overlay.inputOverlayRectMap + rects,
+                    )
+                )
+            }
+        }
     }
 
     val gamePadPosition = dataStore.data.map { it.emulationSettings.gamePadPosition }

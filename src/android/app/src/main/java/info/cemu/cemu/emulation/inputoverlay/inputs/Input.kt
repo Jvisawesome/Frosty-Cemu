@@ -14,6 +14,9 @@ abstract class Input protected constructor(
     protected var rect: Rect,
 ) {
     private var drawBoundingRectangle = false
+
+    /** Set when a skin picture already shows this control; it still takes touches. */
+    var hiddenBySkin = false
     private val boundingRectanglePaint = Paint()
     protected var activeFillColor = 0
     protected var activeStrokeColor = 0
@@ -92,7 +95,9 @@ abstract class Input protected constructor(
         if (drawBoundingRectangle) {
             canvas.drawRect(rect, boundingRectanglePaint)
         }
-        drawInput(canvas)
+        if (!hiddenBySkin || drawBoundingRectangle) {
+            drawInput(canvas)
+        }
     }
 
     fun enableDrawingBoundingRect(@ColorInt color: Int) {

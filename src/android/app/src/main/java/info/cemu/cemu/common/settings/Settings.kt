@@ -45,13 +45,17 @@ data class AppSettings(
     val emulationSettings: EmulationSettings = EmulationSettings(),
     val inputOverlaySettings: InputOverlaySettings = InputOverlaySettings(),
     val hotkeySettings: Map<HotkeyAction, HotkeyCombo> = emptyMap(),
+    val screenLayoutSettings: info.cemu.cemu.emulation.layout.ScreenLayoutSettings =
+        info.cemu.cemu.emulation.layout.ScreenLayoutSettings(),
 )
+
+private val json = Json { ignoreUnknownKeys = true }
 
 object AppSettingsSerializer : Serializer<AppSettings> {
     override val defaultValue: AppSettings = AppSettings()
 
     override suspend fun readFrom(input: InputStream): AppSettings = try {
-        Json.decodeFromString<AppSettings>(input.readBytes().decodeToString())
+        json.decodeFromString<AppSettings>(input.readBytes().decodeToString())
     } catch (_: Exception) {
         defaultValue
     }
