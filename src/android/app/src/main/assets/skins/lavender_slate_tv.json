@@ -1,0 +1,133 @@
+{
+ "name": "Lavender Slate (TV only)",
+ "width": 2448,
+ "height": 1848,
+ "tv": [
+  444,
+  150,
+  1560,
+  878
+ ],
+ "pad": [
+  1524,
+  758,
+  480,
+  270
+ ],
+ "tvOnly": true,
+ "stickImage": "lavender_slate_stick.png",
+ "sticks": [
+  {
+   "side": "left",
+   "x": 228,
+   "y": 800,
+   "radius": 160,
+   "travel": 50
+  },
+  {
+   "side": "right",
+   "x": 2220,
+   "y": 1290,
+   "radius": 160,
+   "travel": 50
+  }
+ ],
+ "buttons": {
+  "JOYSTICK_LEFT": [
+   38,
+   610,
+   380,
+   380
+  ],
+  "JOYSTICK_RIGHT": [
+   2030,
+   1100,
+   380,
+   380
+  ],
+  "DPAD": [
+   63,
+   1125,
+   330,
+   330
+  ],
+  "BUTTON_X": [
+   2141,
+   594,
+   156,
+   156
+  ],
+  "BUTTON_Y": [
+   2013,
+   722,
+   156,
+   156
+  ],
+  "BUTTON_A": [
+   2269,
+   722,
+   156,
+   156
+  ],
+  "BUTTON_B": [
+   2141,
+   850,
+   156,
+   156
+  ],
+  "BUTTON_ZL": [
+   0,
+   150,
+   200,
+   210
+  ],
+  "BUTTON_L": [
+   0,
+   390,
+   200,
+   210
+  ],
+  "BUTTON_ZR": [
+   2248,
+   150,
+   200,
+   210
+  ],
+  "BUTTON_R": [
+   2248,
+   390,
+   200,
+   210
+  ],
+  "BUTTON_L_STICK_CLICK": [
+   609,
+   1165,
+   230,
+   170
+  ],
+  "BUTTON_MINUS": [
+   859,
+   1165,
+   230,
+   170
+  ],
+  "BUTTON_BLOW_MIC": [
+   1109,
+   1165,
+   230,
+   170
+  ],
+  "BUTTON_PLUS": [
+   1359,
+   1165,
+   230,
+   170
+  ],
+  "BUTTON_R_STICK_CLICK": [
+   1609,
+   1165,
+   230,
+   170
+  ]
+ }
+}

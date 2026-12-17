@@ -222,8 +222,9 @@ fun BoxWithConstraintsScope.LayoutEditorOverlay(
                 }
             }
             PanelRow {
-                Chip(tr("Lavender skin"), layout.skin == DEFAULT_SKIN) { onUseBuiltinSkin() }
-                Chip(tr("Pick picture"), layout.skin != null && layout.skin != DEFAULT_SKIN) { onPickPicture() }
+                val builtin = layout.skin?.startsWith(BUILTIN_PREFIX) == true
+                Chip(tr("Lavender skin"), builtin) { onUseBuiltinSkin() }
+                Chip(tr("Pick picture"), layout.skin != null && !builtin) { onPickPicture() }
                 Chip(tr("No skin"), layout.skin == null) { onRemovePicture() }
                 Chip(tr("Reset"), false) { onReset() }
                 Chip(tr("Move panel"), false) { panelAtTop = !panelAtTop }

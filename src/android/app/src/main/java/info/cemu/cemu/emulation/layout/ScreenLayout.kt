@@ -71,12 +71,25 @@ data class SkinInfo(
     val sticks: List<SkinStick> = emptyList(),
     /** Picture of one stick cap (asset name), drawn at each stick and moved live. */
     val stickImage: String? = null,
+    /** TV-only skins have no GamePad screen; the GamePad stays hidden while one is in use. */
+    val tvOnly: Boolean = false,
     /** Touch controls lined up with the picture: OverlayInputConfig name to [x, y, w, h]. */
     val buttons: Map<String, List<Int>> = emptyMap(),
 )
 
 const val BUILTIN_PREFIX = "builtin:"
 const val DEFAULT_SKIN = BUILTIN_PREFIX + "lavender_slate"
+const val TV_ONLY_SKIN = BUILTIN_PREFIX + "lavender_slate_tv"
+
+/** The built-in skin that fits an area: TV + GamePad upright, TV only sideways (null = too wide). */
+fun builtinSkinFor(areaW: Int, areaH: Int): String? {
+    val aspect = areaW.toFloat() / max(areaH, 1)
+    return when {
+        aspect < 0.95f -> DEFAULT_SKIN
+        aspect < 1.7f -> TV_ONLY_SKIN
+        else -> null
+    }
+}
 
 private val json = Json { ignoreUnknownKeys = true }
 
@@ -156,11 +169,12 @@ fun layoutForSkin(info: SkinInfo, areaW: Int, areaH: Int, skin: String): ScreenL
 /** The layout used before the person has edited anything for this area size. */
 fun defaultLayout(context: Context, areaW: Int, areaH: Int): ScreenLayoutConfig {
     val aspect = areaW.toFloat() / max(areaH, 1)
-    // Portrait areas (an unfolded Fold held upright) get the 3DS-style skin: TV on top, GamePad below.
-    if (aspect < 0.95f) {
-        Skins.info(context, DEFAULT_SKIN)?.let { return layoutForSkin(it, areaW, areaH, DEFAULT_SKIN) }
-        return stackedLayout(areaW, areaH)
+    // An unfolded Fold: upright gets the 3DS-style skin (TV on top, GamePad below),
+    // sideways gets the TV-only skin.
+    builtinSkinFor(areaW, areaH)?.let { skin ->
+        Skins.info(context, skin)?.let { return layoutForSkin(it, areaW, areaH, skin) }
     }
+    if (aspect < 0.95f) return stackedLayout(areaW, areaH)
     // Wide areas: TV fills the height, GamePad sits in the bottom right corner.
     val tv = fit16x9(areaW, areaH, NormRect(0f, 0f, 1f, 1f))
     val padH = 0.3f

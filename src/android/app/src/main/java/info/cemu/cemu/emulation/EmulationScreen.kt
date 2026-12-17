@@ -75,6 +75,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.platform.LocalContext
 import info.cemu.cemu.emulation.layout.DEFAULT_SKIN
+import info.cemu.cemu.emulation.layout.builtinSkinFor
 import info.cemu.cemu.emulation.layout.LayoutEditorOverlay
 import info.cemu.cemu.emulation.layout.PlacedBox
 import info.cemu.cemu.emulation.layout.ScreenLayoutConfig
@@ -458,7 +459,7 @@ private fun EmulationArea(
     val isEmulationInitialized by viewModel.isEmulationInitialized.collectAsState()
     // The GamePad surface may only be created once the renderer is running: creating it
     // earlier makes Cemu set up its swapchain before the renderer exists and crashes.
-    val isPadVisible = sideMenuState.isPadVisible && isEmulationInitialized
+    val isPadAllowed = sideMenuState.isPadVisible && isEmulationInitialized
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val areaW = constraints.maxWidth
@@ -479,6 +480,7 @@ private fun EmulationArea(
 
         // Built-in skins draw their own controls; the stick caps follow the sticks live.
         val skinInfo = remember(layout.skin) { Skins.info(context, layout.skin) }
+        val isPadVisible = isPadAllowed && skinInfo?.tvOnly != true
         LaunchedEffect(skinInfo, areaW, areaH) {
             onSkinChanged(
                 skinInfo?.buttons?.keys ?: emptySet(),
@@ -536,9 +538,10 @@ private fun EmulationArea(
                 onPadVisibleChange = { viewModel.setPadVisible(it) },
                 onAspectLockedChange = { viewModel.setAspectLocked(it) },
                 onUseBuiltinSkin = {
-                    val info = Skins.info(context, DEFAULT_SKIN)
-                    draft = if (info != null) layoutForSkin(info, areaW, areaH, DEFAULT_SKIN)
-                    else layout.copy(skin = DEFAULT_SKIN)
+                    val skin = builtinSkinFor(areaW, areaH) ?: DEFAULT_SKIN
+                    val info = Skins.info(context, skin)
+                    draft = if (info != null) layoutForSkin(info, areaW, areaH, skin)
+                    else layout.copy(skin = skin)
                 },
                 onPickPicture = { picker.launch("image/*") },
                 onRemovePicture = { draft = layout.copy(skin = null) },
