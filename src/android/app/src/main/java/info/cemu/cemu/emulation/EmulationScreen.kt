@@ -444,7 +444,10 @@ private fun EmulationArea(
     }
     val context = LocalContext.current
     val sideMenuState by viewModel.sideMenuState.collectAsState()
-    val isPadVisible = sideMenuState.isPadVisible
+    val isEmulationInitialized by viewModel.isEmulationInitialized.collectAsState()
+    // The GamePad surface may only be created once the renderer is running: creating it
+    // earlier makes Cemu set up its swapchain before the renderer exists and crashes.
+    val isPadVisible = sideMenuState.isPadVisible && isEmulationInitialized
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val areaW = constraints.maxWidth
