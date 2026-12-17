@@ -3,9 +3,14 @@ on:
   push:
     branches: [frosty]
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Publish the APK as a GitHub release with this tag (empty = no release)"
+        required: false
+        default: ""
 
 permissions:
-  contents: read
+  contents: write
   packages: write
 
 env:
@@ -68,3 +73,14 @@ jobs:
         with:
           name: FrostyCemu
           path: upload/FrostyCemu.apk
+
+      - name: Publish release
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag != '' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.release_tag }}
+        run: |
+          gh release create "$TAG" upload/FrostyCemu.apk \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "Frosty Cemu $TAG" \
+            --notes "Frosty Cemu test build: free TV/GamePad layout editor, skins (built-in Lavender Slate with live stick caps), smoother frame pacing. Uninstall any earlier Frosty Cemu build before installing (each build is signed with a different key)."
